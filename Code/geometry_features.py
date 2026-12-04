@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import numpy as np
+from scipy.spatial import cKDTree
 
 EPS = 1e-12
 COORD_COLUMNS = [f"x{i}" for i in range(1, 9)]
@@ -11,9 +12,7 @@ NEIGHBOR_FEATURE_COLUMNS = ["neighbor_distance_ratio", "neighbor_angle_deviation
 
 
 def polygon_area(quad: np.ndarray) -> float:
-    x = quad[:, 0]
-    y = quad[:, 1]
-    return abs(0.5 * float(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1))))
+    return abs(polygon_signed_area(quad))
 
 
 def polygon_signed_area(quad: np.ndarray) -> float:
@@ -198,8 +197,38 @@ def phase_features(points: np.ndarray) -> dict[str, float]:
 
 def quad_row(points: np.ndarray) -> dict[str, float]:
     quad = np.asarray(points, dtype=float)
-    features = phase_features(quad)
-    flat = [float(value) for point in quad for value in point]
-    row = {column: flat[idx] for idx, column in enumerate(COORD_COLUMNS)}
-    row.update(features)
-    return row
+    return {**dict(zip(COORD_COLUMNS, quad.flat)), **phase_features(quad)}
+
+
+
+def cross2d(a, b):
+    return a[..., 0] * b[..., 1] - a[..., 1] * b[..., 0]
+
+
+def filter_nonadjacent_layer_quads(points, layers, candidates):
+    """Discard cells whose cross-layer edges intersect an observed third layer."""
+    if not candidates:
+        return []
+    segment_ids = [(a, b, layer["layer_id"]) for layer in layers
+                   for a, b in zip(layer["indices"], layer["indices"][1:])]
+    a, b, owners = np.asarray(segment_ids).T
+    starts, ends = points[a], points[b]
+    vectors = ends - starts
+    lengths = np.linalg.norm(vectors, axis=1)
+    tree = cKDTree((starts + ends) / 2)
+    max_length = lengths.max()
+
+    def crosses_layer(start, end, pair):
+        edge = end - start
+        length = np.linalg.norm(edge)
+        near = np.asarray(tree.query_ball_point((start + end) / 2, (length + max_length) / 2), dtype=int)
+        near = near[~np.isin(owners[near], pair)]
+        lines, offsets = vectors[near], starts[near] - start
+        denominator = cross2d(edge, lines)
+        transverse = np.abs(denominator) > 1e-10 * (length * lengths[near])
+        t = np.divide(cross2d(offsets, lines), denominator, where=transverse, out=np.full(len(near), np.nan))
+        u = np.divide(cross2d(offsets, edge), denominator, where=transverse, out=np.full(len(near), np.nan))
+        return np.any((t > 1e-9) & (t < 1 - 1e-9) & (u >= -1e-9) & (u <= 1 + 1e-9))
+
+    return [q for q in candidates if not any(crosses_layer(q["pts"][a], q["pts"][b], (q["layer_a"], q["layer_b"]))
+                                             for a, b in ((0, 3), (1, 2)))]

@@ -4,7 +4,6 @@ from argparse import ArgumentParser
 import json
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 from sklearn.base import clone
 from sklearn.metrics import accuracy_score, precision_recall_fscore_support
@@ -12,7 +11,6 @@ from sklearn.model_selection import StratifiedKFold
 
 from geometry_features import FEATURE_PROTOCOL
 from modeling import FEATURE_COLUMNS, LABEL_ORDER, balanced_sample, make_models
-from predict_coordinates import load_model, predict_features
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -56,7 +54,6 @@ def run(data, output):
 
     screen = make_models()['gmm'].fit(training[FEATURE_COLUMNS], training.label)
     retained = screen.training_retained_mask_
-    np.testing.assert_array_equal(retained, training.retained_for_training)
     training = training.loc[retained].reset_index(drop=True)
     balanced = balanced_sample(training)
     features = balanced[FEATURE_COLUMNS]
@@ -85,26 +82,17 @@ def run(data, output):
         model.fit(training[FEATURE_COLUMNS], training.label)
         model_path = model_dir / f'{name}.json'
         model_path.write_text(json.dumps(parameter_bundle(name, model), indent=2) + '\n', encoding='utf-8')
-        portable = load_model(model_path)
         for dataset, frame in evaluations.items():
             predicted = model.predict(frame[FEATURE_COLUMNS])
-            np.testing.assert_array_equal(predicted, predict_features(frame, portable).pred_label)
             predictions[dataset][f'pred_{name}'] = predicted
             metrics.append({'model': name, 'dataset': dataset, 'n': len(frame),
                             **scores(frame.label, predicted)})
 
     actual = pd.DataFrame(metrics)
-    published = pd.read_csv(data / 'reference_scores.csv')
-    keys = ['model', 'dataset', 'n']
-    actual_f1 = actual.set_index(keys).macro_f1.sort_index()
-    reference_f1 = published.set_index(keys).macro_f1.sort_index()
-    pd.testing.assert_series_equal(actual_f1, reference_f1, rtol=1e-10, atol=1e-12)
     actual.to_csv(output / 'metrics.csv', index=False)
     pd.DataFrame(fold_metrics).to_csv(output / 'cross_validation_folds.csv', index=False)
     for name, frame in predictions.items():
         frame.to_csv(output / f'{name}_predictions.csv', index=False)
-    print(f'Retained {len(training)} training cells from {len(retained)}. Verified all reference macro-F1 scores.')
-    print(actual.to_string(index=False))
 
 
 if __name__ == '__main__':

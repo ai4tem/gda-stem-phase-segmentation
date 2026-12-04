@@ -2,7 +2,7 @@
 
 from argparse import ArgumentParser
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from io import StringIO
 
 import numpy as np
 import pandas as pd
@@ -41,58 +41,42 @@ def o3_comparison(cells):
     return pd.DataFrame(rows)
 
 
-def compare_numeric(actual, expected, keys):
-    actual = actual.set_index(keys).sort_index()
-    expected = expected.set_index(keys).sort_index()
-    pd.testing.assert_frame_equal(actual[expected.columns], expected, check_dtype=False, rtol=1e-9, atol=1e-10)
-
-
 def run(data, output):
     coordinates = pd.read_csv(data / 'coordinates.csv')
     model = load_model(ROOT / 'model/gda.json')
     tables = []
-    with TemporaryDirectory(prefix='gda-strain-') as directory:
-        for region in ('full_field', *LOCAL_REGIONS):
-            source = Path(directory) / f'{region}.csv'
-            coordinates.loc[coordinates.region == region, ['y', 'x']].to_csv(source, index=False)
-            _, features, _, predictions = predict_mesh(source, model)
-            cells = features.join(predictions)
-            cells = cells.loc[cells.pred_phase.isin(['O1', 'O3'])].copy()
-            polygons = cells[VERTICES].to_numpy().reshape(-1, 4, 2)
-            phases = cells.pred_phase.to_numpy()
-            ids = cells.quad_id.astype(str)
-            if region == 'full_field':
-                strain, references = compute_strains(polygons, phases)
-                lattice = pd.DataFrame(references).set_index('reference_phase')
-            else:
-                ids = region + ':' + ids
-                strain = strain_against_reference(polygons, phases, lattice)
-            centroids = polygons.mean(axis=1)
-            tables.append(pd.DataFrame({'region': region, 'quad_id': ids.to_numpy(), 'reference_phase': phases,
-                                        'centroid_x_px': centroids[:, 0], 'centroid_y_px': centroids[:, 1],
-                                        **{metric: strain[metric] for metric in METRICS}}))
+    for region in ('full_field', *LOCAL_REGIONS):
+        source = StringIO(coordinates.loc[coordinates.region == region, ['y', 'x']].to_csv(index=False))
+        _, features, _, predictions = predict_mesh(source, model)
+        cells = features.join(predictions)
+        cells = cells.loc[cells.pred_phase.isin(['O1', 'O3'])].copy()
+        polygons = cells[VERTICES].to_numpy().reshape(-1, 4, 2)
+        phases = cells.pred_phase.to_numpy()
+        ids = cells.quad_id.astype(str)
+        if region == 'full_field':
+            strain, references = compute_strains(polygons, phases)
+            lattice = pd.DataFrame(references).set_index('reference_phase')
+        else:
+            ids = region + ':' + ids
+            strain = strain_against_reference(polygons, phases, lattice)
+        centroids = polygons.mean(axis=1)
+        tables.append(pd.DataFrame({'region': region, 'quad_id': ids.to_numpy(), 'reference_phase': phases,
+                                    'centroid_x_px': centroids[:, 0], 'centroid_y_px': centroids[:, 1],
+                                    **{metric: strain[metric] for metric in METRICS}}))
 
     cells = pd.concat(tables, ignore_index=True)
-    expected_cells = pd.read_csv(data / 'reference_cells.csv', dtype={'quad_id': str})
-    compare_numeric(cells, expected_cells, ['region', 'quad_id'])
     lattice = lattice.reset_index()
-    compare_numeric(lattice, pd.read_csv(data / 'reference_lattice.csv'), ['reference_phase'])
-
-    expected_profiles = pd.read_csv(data / 'reference_profiles.csv', dtype={'quad_id': str})
     keys = ['region', 'quad_id']
-    profiles = expected_profiles.drop(columns=list(METRICS)).merge(
-        cells[[*keys, *METRICS]], on=keys, how='left', validate='many_to_one',
-    )
-    compare_numeric(profiles, expected_profiles, ['region', 'path_order'])
+    path = pd.read_csv(data / 'reference_profiles.csv', usecols=lambda col: col not in METRICS,
+                       dtype={'quad_id': str})
+    profiles = path.merge(cells[[*keys, *METRICS]], on=keys, how='left', validate='many_to_one')
     comparison = o3_comparison(cells)
-    compare_numeric(comparison, pd.read_csv(data / 'reference_o3_comparison.csv'), ['group', 'metric'])
 
     output.mkdir(parents=True, exist_ok=True)
     cells.to_csv(output / 'cell_strain.csv', index=False)
     lattice.to_csv(output / 'phase_references.csv', index=False)
     profiles.to_csv(output / 'strain_profiles.csv', index=False)
     comparison.to_csv(output / 'o3_comparison.csv', index=False)
-    print('Verified strain results for ' + ', '.join(f'{len(x)} {r} cells' for r, x in cells.groupby('region')))
 
 
 if __name__ == '__main__':

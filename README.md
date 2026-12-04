@@ -14,4 +14,4 @@ python Code/reproduce_strain.py --output build/strain
 python Code/supplementary.py --output build/supplementary
 ```
 
-For a different field, pass `--image` and `--coordinates` to the demo. Use `--model model/logistic_regression.json` or `--model model/kmeans.json` to select a comparison model.
+For a different field, pass its coordinate CSV with `--coordinates`. Use `--model model/logistic_regression.json` or `--model model/kmeans.json` to select a comparison model.

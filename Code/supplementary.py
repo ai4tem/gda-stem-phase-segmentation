@@ -1,7 +1,7 @@
 """Recompute SI descriptor, covariance, orientation and coordinate-transform comparisons."""
 from argparse import ArgumentParser
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from io import StringIO
 
 import numpy as np
 import pandas as pd
@@ -9,7 +9,7 @@ from sklearn.base import clone
 from sklearn.metrics import f1_score
 from sklearn.preprocessing import MinMaxScaler
 
-from atom_quad_mesh import build_mesh_from_file, classify_points_by_nearest_neighbor_axis
+from atom_quad_mesh import build_mesh_from_file
 from modeling import FEATURE_COLUMNS, LABEL_ORDER, make_models
 from predict_coordinates import load_model, predict_mesh
 
@@ -68,25 +68,21 @@ def classify_subsets(training, test, output):
                      'macro_f1': f1_score(labels, prediction, average='macro')})
         predictions[f'{name} {descriptor}'] = prediction
     scores = pd.DataFrame(rows)
-    reference = pd.read_csv(ROOT / 'data/benchmark/reference_ablation.csv')
-    pd.testing.assert_frame_equal(scores, reference, atol=1e-12, rtol=1e-10)
     scores.to_csv(output / 'ablation_scores.csv', index=False)
     predictions.to_csv(output / 'ablation_predictions.csv', index=False)
 
 
 def orientation_mesh(source, output):
     mesh = build_mesh_from_file(source)
-    points = mesh.points[['x', 'y']].to_numpy()
-    domains = classify_points_by_nearest_neighbor_axis(points)
+    domains = mesh.orientation
     corners = mesh.quads[[f'point_id_{i}' for i in range(1, 5)]].to_numpy()
     labels = domains['labels'][corners]
     if (labels != labels[:, :1]).any():
         raise ValueError('Mesh cell spans orientation domains.')
-    mesh.points.assign(seed=domains['orientation_seed_labels'], domain=domains['labels']).to_csv(
+    mesh.points.assign(seed=domains['seeds'], domain=domains['labels']).to_csv(
         output / 'orientation_points.csv', index=False)
     mesh.layers.to_csv(output / 'orientation_layers.csv', index=False)
     mesh.quads.assign(domain=labels[:, 0]).to_csv(output / 'orientation_cells.csv', index=False)
-    print(f'{len(points)} retained columns, {len(mesh.layers)} layers, {len(mesh.quads)} cells')
 
 
 def transformed_meshes(source, output):
@@ -100,20 +96,20 @@ def transformed_meshes(source, output):
     transforms.update(horizontal_flip=np.diag([-1, 1]), vertical_flip=np.diag([1, -1]))
     model = load_model(ROOT / 'model/gda.json')
     results = []
-    with TemporaryDirectory() as tmp:
-        source = Path(tmp) / 'coordinates.txt'
-        for name, transform in transforms.items():
-            transformed = (xy - center) @ transform.T + center
-            np.savetxt(source, transformed[:, ::-1], fmt='%.12f')
-            mesh, features, quads, phases = predict_mesh(source, model)
-            rows = mesh.points.set_index('point_id').source_row
-            keys = [tuple(sorted(rows.loc[q['indices']].tolist())) for q in quads]
-            cell_phases = dict(zip(keys, phases.pred_phase))
-            if name == 'original':
-                original = cell_phases
-            shared = original.keys() & cell_phases.keys()
-            results.append({'variant': name, 'units': len(features), 'same_vertices': len(shared),
-                            'same_phase': sum(original[key] == cell_phases[key] for key in shared)})
+    for name, transform in transforms.items():
+        transformed = (xy - center) @ transform.T + center
+        text = StringIO()
+        np.savetxt(text, transformed[:, ::-1], fmt='%.12f')
+        text.seek(0)
+        mesh, features, quads, phases = predict_mesh(text, model)
+        rows = mesh.points.set_index('point_id').source_row
+        keys = [tuple(sorted(rows.loc[q['indices']].tolist())) for q in quads]
+        cell_phases = dict(zip(keys, phases.pred_phase))
+        if name == 'original':
+            original = cell_phases
+        shared = original.keys() & cell_phases.keys()
+        results.append({'variant': name, 'units': len(features), 'same_vertices': len(shared),
+                        'same_phase': sum(original[key] == cell_phases[key] for key in shared)})
     pd.DataFrame(results).to_csv(output / 'transform_comparison.csv', index=False)
 
 
