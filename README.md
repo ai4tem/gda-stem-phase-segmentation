@@ -4,7 +4,7 @@ Gaussian discriminant analysis (GDA), logistic regression and K-means classify e
 
 ## Run
 
-Use Python 3.11. The fitted classifiers are in `model/`, the training and evaluation CSVs in `data/benchmark/`, and the Figure 4 coordinates and strain results in `data/strain/`. In the benchmark CSVs, phase labels are 0 (RS), 1 (O1) and 3 (O3).
+Use Python 3.11. The fitted classifiers are in `model/`. The [benchmark data](data/benchmark/) use phase labels 0 (RS), 1 (O1) and 3 (O3). The [STEM data](data/stem/) include the source images, super-resolution maps and atomic-column positions. The [strain data](data/strain/) include the corresponding coordinates, references and results.
 
 ```sh
 python -m pip install -r requirements.txt
