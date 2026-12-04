@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 
 from atom_quad_mesh import build_mesh_from_file
-from geometry_features import LAYER_QUAD_VERTEX_ORDER, PHASE_FEATURE_SCHEMA, FEATURE_PROTOCOL, quad_row
+from geometry_features import LAYER_QUAD_VERTEX_ORDER, FEATURE_PROTOCOL, quad_row
 from modeling import FEATURE_COLUMNS, LABEL_NAMES, LABEL_ORDER
 
 
@@ -58,17 +58,7 @@ def build_feature_table(mesh_result) -> tuple[pd.DataFrame, list[dict]]:
         pts = np.asarray(quad["pts"], dtype=float)
         if quad.get("quad_vertex_order") != LAYER_QUAD_VERTEX_ORDER:
             raise ValueError("Mesh quadrilateral does not declare the required layer vertex order.")
-        row = {
-            "source_file": Path(mesh_result.source_file).name,
-            "quad_id": int(quad.get("quad_id", raw_idx)),
-            "point_indices": ";".join(str(int(idx)) for idx in quad.get("indices", [])),
-            "layer_a": quad.get("layer_a", np.nan),
-            "layer_b": quad.get("layer_b", np.nan),
-            "topology_t_center": quad.get("topology_t_center", np.nan),
-        }
-
-        row.update(quad_row(pts))
-        row["feature_schema"] = PHASE_FEATURE_SCHEMA
+        row = {'quad_id': int(quad.get('quad_id', raw_idx)), **quad_row(pts)}
         if np.all(np.isfinite([row[name] for name in FEATURE_COLUMNS])):
             rows.append(row)
             quads.append(quad)

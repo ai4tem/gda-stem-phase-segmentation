@@ -5,10 +5,7 @@ import numpy as np
 EPS = 1e-12
 COORD_COLUMNS = [f"x{i}" for i in range(1, 9)]
 PHASE_FEATURE_COLUMNS = ["f1", "f2"]
-PHASE_FEATURE_SCHEMA = "layer_order_v1"
-LABELED_FEATURE_SCHEMA = "o3_reference_layer_v1"
 FEATURE_PROTOCOL = "labeled_o3_reference_real_layer_v1"
-LABELED_QUAD_VERTEX_ORDER = "O3_reference_top_left;top_right;bottom_right;bottom_left"
 LAYER_QUAD_VERTEX_ORDER = "top_left;top_right;bottom_right;bottom_left"
 NEIGHBOR_FEATURE_COLUMNS = ["neighbor_distance_ratio", "neighbor_angle_deviation_deg"]
 
@@ -78,22 +75,6 @@ def layer_quad_order_indices(points: np.ndarray, tangent: np.ndarray) -> np.ndar
     top = top[np.argsort(t[top], kind="mergesort")]
     bottom = bottom[np.argsort(t[bottom], kind="mergesort")]
     return np.asarray([top[0], top[1], bottom[1], bottom[0]], dtype=int)
-
-
-def canonical_layer_quad(points: np.ndarray, tangent: np.ndarray) -> np.ndarray:
-    points = np.asarray(points, dtype=float)
-    return points[layer_quad_order_indices(points, tangent)]
-
-
-def canonical_annotation_quad(points: np.ndarray) -> np.ndarray:
-    points = np.asarray(points, dtype=float)
-    if points.shape != (4, 2):
-        raise ValueError("A quadrilateral must contain four xy points.")
-    quad = order_boundary(points)
-    lengths = np.linalg.norm(np.roll(quad, -1, axis=0) - quad, axis=1)
-    if lengths[0] + lengths[2] > lengths[1] + lengths[3]:
-        quad = np.roll(quad, -1, axis=0)
-    return quad
 
 
 def quad_side_lengths(points: np.ndarray) -> np.ndarray:
@@ -222,41 +203,3 @@ def quad_row(points: np.ndarray) -> dict[str, float]:
     row = {column: flat[idx] for idx, column in enumerate(COORD_COLUMNS)}
     row.update(features)
     return row
-
-
-def estimate_o3_reference(shapes: list[dict]) -> tuple[np.ndarray, dict]:
-    angles = []
-    shape_ids = []
-    for shape_id, shape in enumerate(shapes):
-        points = np.asarray(shape.get("points", []), dtype=float)
-        if str(shape.get("label")) != "3" or points.shape != (4, 2):
-            continue
-        if (
-            not np.isfinite(points).all()
-            or not is_convex_quad(points)
-            or polygon_area(order_boundary(points)) <= EPS
-        ):
-            continue
-        quad = canonical_annotation_quad(points)
-        vectors = np.array([quad[1] - quad[0], quad[2] - quad[3]])
-        edge_angles = np.arctan2(vectors[:, 1], vectors[:, 0])
-        axial = np.exp(2j * edge_angles).mean()
-        angles.append(float(np.angle(axial) / 2))
-        shape_ids.append(shape_id)
-    if not angles:
-        raise ValueError("No valid O3 reference motifs; supply a layer direction explicitly before training.")
-    resultant = np.exp(2j * np.array(angles)).mean()
-    direction = float(np.angle(resultant) / 2)
-    deviations = np.abs(np.angle(np.exp(2j * (np.array(angles) - direction)))) / 2
-    if np.max(np.degrees(deviations)) > 15.0:
-        raise ValueError(
-            "O3 references span multiple directions; define orientation regions before training."
-        )
-    tangent = canonical_axis(np.array([np.cos(direction), np.sin(direction)]))
-    return tangent, {
-        "angle_deg_mod180": float(np.degrees(direction) % 180),
-        "num_O3_references": len(angles),
-        "reference_shape_indices": shape_ids,
-        "max_axial_deviation_deg": float(np.degrees(deviations).max()),
-        "axial_resultant_length": float(abs(resultant)),
-    }

@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 
 from predict_coordinates import load_model, predict_mesh
-from strain_analysis import METRICS, compute_strains, measure_basis, requested_angular_index
+from strain_analysis import METRICS, compute_strains, measure_basis, relative_angle_strain
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL_REGIONS = {'mixed_phase': 'Region I', 'o3_interior': 'Region II'}
@@ -20,7 +20,7 @@ def strain_against_reference(polygons, phases, reference):
     matched = reference.loc[phases]
     mirrored = (phases == 'O3') & (basis['b_parallel'] * matched.canonical_tilt_sign.to_numpy() < 0)
     return {
-        'angular_index': requested_angular_index(basis['theta_raw'], matched.theta0_rad, mirrored),
+        'angular_index': relative_angle_strain(basis['theta_raw'], matched.theta0_rad, mirrored),
         'normal_parallel': basis['length'] / matched.parallel_length_reference_px.to_numpy() - 1,
         'normal_perpendicular': basis['height'] / matched.height_reference_px.to_numpy() - 1,
     }

@@ -20,7 +20,6 @@ from geometry_features import PHASE_FEATURE_COLUMNS
 FEATURE_COLUMNS = PHASE_FEATURE_COLUMNS
 LABEL_ORDER = [0, 1, 3]
 LABEL_NAMES = {0: "RS", 1: "O1", 3: "O3"}
-LABEL_COLORS = {0: "#D4A33A", 1: "#D45D64", 3: "#387DB0"}
 
 
 def balanced_sample(df: pd.DataFrame, label_col: str = "label", random_state: int = 42) -> pd.DataFrame:
