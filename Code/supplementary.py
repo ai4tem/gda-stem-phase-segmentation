@@ -75,7 +75,7 @@ def classify_subsets(training, test, output):
 
 
 def orientation_mesh(source, output):
-    mesh = build_mesh_from_file(source, min_layer_atoms=2, use_multi_orientation=True)
+    mesh = build_mesh_from_file(source)
     points = mesh.points[['x', 'y']].to_numpy()
     domains = classify_points_by_nearest_neighbor_axis(points)
     corners = mesh.quads[[f'point_id_{i}' for i in range(1, 5)]].to_numpy()

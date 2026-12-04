@@ -39,6 +39,6 @@ if __name__ == '__main__':
     parser.add_argument('--image', type=Path, default=EXAMPLE / 'figure2_stem.png')
     parser.add_argument('--coordinates', type=Path, help='atomic-column coordinates in y,x pixel order')
     parser.add_argument('--model', type=Path, default=ROOT / 'model/gda.json')
-    parser.add_argument('--output', type=Path, default=ROOT / 'build/figure2')
+    parser.add_argument('--output', type=Path, default=ROOT / 'build/example')
     args = parser.parse_args()
     run(args.image, args.coordinates, args.model, args.output)

@@ -66,7 +66,7 @@ def build_feature_table(mesh_result) -> tuple[pd.DataFrame, list[dict]]:
 
 
 def predict_mesh(coordinates, model):
-    mesh = build_mesh_from_file(coordinates, min_layer_atoms=2, use_multi_orientation=True)
+    mesh = build_mesh_from_file(coordinates)
     features, geometry = build_feature_table(mesh)
     if features.empty:
         raise ValueError('The mesh has no cells with finite geometric descriptors.')
