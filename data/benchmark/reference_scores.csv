@@ -1,0 +1,10 @@
+model,dataset,n,macro_f1
+gda,held_out,295,0.9930487672423157
+logistic_regression,held_out,295,0.9689250225835592
+kmeans,held_out,295,0.9482734389174311
+gda,cross_state,1212,0.9597396839018808
+logistic_regression,cross_state,1212,0.8914870895702777
+kmeans,cross_state,1212,0.8308146267418574
+gda,cross_validation,276,0.9927875243664718
+kmeans,cross_validation,276,0.9711923480654131
+logistic_regression,cross_validation,276,0.9927822327822328
