@@ -1,6 +1,8 @@
-# STEM phase segmentation in lithium-ion battery cathodes
+# Atomic-Scale Phase Segmentation and Strain Mapping Data for Layered Oxide Cathodes
 
 Gaussian discriminant analysis (GDA), logistic regression and K-means classify each quadrilateral mesh cell as RS, O1 or O3 from two dimensionless descriptors, `f1` and `f2`.
+
+See the [data record](data/) for the contents of the dataset.
 
 ## Run
 
